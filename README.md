@@ -1,146 +1,83 @@
-# bullMQ
+# bullMQ para Go
 
-Pacote Go reutilizável para publicar e consumir jobs em filas BullMQ (Redis), com fluxo de `ack`, `retry` e `dead_letter`.
+Biblioteca Go para publicar e consumir jobs JSON usando Redis. O projeto separa quem enfileira uma tarefa de quem a executa, com exemplos independentes de publisher e consumer. O consumidor registra a conclusão, tenta novamente quando apropriado e encaminha falhas finais para uma fila de dead letter.
 
-## Instalação (estilo npm)
+Criado no GitHub em **26/02/2026**. Versão de referência: **v0.2.0**, de **27/02/2026**. A biblioteca está na série 0.x: não há compromisso de estabilidade da API, calendário de releases ou compatibilidade com todas as versões do BullMQ.
 
-```bash
-go get github.com/iSherlott/bullMQ@latest
-```
+## Requisitos
 
-Versão específica:
+- Go 1.23 ou superior, conforme [go.mod](go.mod).
+- Uma instância Redis acessível. Para experimentar, use uma instância de desenvolvimento separada.
+- Dependências diretas: [go-redis v9](https://github.com/redis/go-redis) para acesso ao Redis e [godotenv](https://github.com/joho/godotenv) para configuração local opcional.
 
-```bash
+## Instalar em outro módulo Go
+
+```sh
 go get github.com/iSherlott/bullMQ@v0.2.0
 ```
 
-## Uso em outro projeto
+O caminho do módulo é sensível a maiúsculas e minúsculas: use `github.com/iSherlott/bullMQ` com a capitalização indicada.
 
-```go
-import (
-    "context"
+## Rodar os exemplos
 
-    bullmq "github.com/iSherlott/bullMQ"
-)
+Na raiz do repositório, crie um arquivo `.env` apontando para o **seu Redis de desenvolvimento**:
 
-func main() {
-    config, err := bullmq.LoadConfigFromEnv(".env")
-    if err != nil {
-        panic(err)
-    }
-
-    publisher, consumer := bullmq.New(config)
-
-    _, err = publisher.Publish(context.Background(), "notification_queue", "send_notification", []byte(`{"message":"hello"}`))
-    if err != nil {
-        panic(err)
-    }
-
-    err = consumer.Consume(context.Background(), "notification_queue", func(ctx context.Context, job bullmq.Job) error {
-        return nil
-    }, bullmq.ConsumerOptions{
-        RetryLimit:      3,
-        DeadLetterQueue: "notification_queue_dead_letter",
-    })
-    if err != nil {
-        panic(err)
-    }
-}
+```dotenv
+REDIS_ADDR=127.0.0.1:6379
+REDIS_DB=0
+BULLMQ_KEY_PREFIX=demo
+BULLMQ_QUEUE_NAME=notification_queue
+BULLMQ_RETRY_LIMIT=3
+BULLMQ_DEAD_LETTER_QUEUE=notification_queue_dead_letter
 ```
 
-## Variáveis de ambiente
+No primeiro terminal, inicie o [consumidor](examples/only_consumer/README.md):
 
-Em produção, configure **apenas variáveis de ambiente**. O arquivo `.env` é recomendado somente para desenvolvimento/teste local.
-
-```env
-REDIS_HOST=<REDIS_NAME>.redis.cache.windows.net
-REDIS_PORT=6380
-REDIS_SSL=1
-REDIS_PASSWORD=your_redis_access_key
-REDIS_DB=1
-
-BULLMQ_KEY_PREFIX=bull
-BULLMQ_QUEUE_NAME=SendEmail
-BULLMQ_RETRY_LIMIT=1
-BULLMQ_DEAD_LETTER_QUEUE=SendEmail_dead_letter
-```
-
-Compatibilidade mantida:
-- Se `REDIS_ADDR` estiver definido, ele também funciona.
-- Se `REDIS_HOST` já vier com porta (`host:port`), ele é respeitado.
-- Evite espaço após `=` no `.env` (ex.: use `REDIS_PASSWORD=valor`, não `REDIS_PASSWORD= valor`).
-
-Observação: `LoadConfigFromEnv(".env")` não falha se o arquivo não existir (útil em produção), mas falha se o arquivo existir e estiver inválido.
-
-Nos exemplos `only_publisher` e `only_consumer`, `BULLMQ_QUEUE_NAME`, `BULLMQ_RETRY_LIMIT` e `BULLMQ_DEAD_LETTER_QUEUE` são lidas automaticamente do `.env`.
-
-## Versionamento (SemVer)
-
-- Este projeto segue Semantic Versioning.
-- `MAJOR`: quebra de compatibilidade
-- `MINOR`: funcionalidade nova compatível
-- `PATCH`: correção sem quebrar API
-
-Crie releases com tags Git:
-
-```bash
-git tag v0.2.0
-git push origin v0.2.0
-```
-
-Ao subir uma tag `v*`, o workflow [release.yml](.github/workflows/release.yml) roda testes e cria a GitHub Release automaticamente.
-
-## Estrutura do pacote
-
-- API pública no root (`bullmq`).
-- Persistência/Redis em `redis/store.go` (package `redis`).
-- Status/state em `state/` (arquivos: `completed`, `failed`, `waiting`, `processing`, `pause`).
-- Process sandbox (child process) em `sandbox/`.
-- Sem camadas profundas como `pkg/bullmq_pkg`, facilitando consumo em outros projetos.
-
-## API principal
-
-- `New(config)` cria `publisher` e `consumer`.
-- `publisher.Publish(ctx, queueName, jobName, payload)` publica jobs.
-- `consumer.Consume(ctx, queueName, handler, options)` consome jobs com `ack/retry/dead_letter`.
-- `consumer.ConsumeSandboxed(ctx, queueName, process, options)` consome jobs executando o handler em um processo separado (via `sandbox/`).
-- O consumer mantém o job no Redis e apenas atualiza `status` (`waiting` -> `processing` -> `completed`/`failed`).
-
-## Sandboxed (via processo)
-
-Use quando você precisa isolar execução em outro binário/processo.
-
-- O filho fala um protocolo JSON via stdin/stdout (veja `sandbox.RunChild`).
-- `stderr` do filho é reservado para logs.
-
-## Exemplos separados
-
-Somente publisher (módulos pequenos):
-
-- [examples/only_publisher/main.go](examples/only_publisher/main.go)
-- [examples/only_publisher/app/config.go](examples/only_publisher/app/config.go)
-- [examples/only_publisher/app/message.go](examples/only_publisher/app/message.go)
-- [examples/only_publisher/app/publisher.go](examples/only_publisher/app/publisher.go)
-
-Executar:
-
-```bash
-go run ./examples/only_publisher
-```
-
-Instruções: [examples/only_publisher/README.md](examples/only_publisher/README.md)
-
-Somente consumer (módulos pequenos):
-
-- [examples/only_consumer/main.go](examples/only_consumer/main.go)
-- [examples/only_consumer/app/config.go](examples/only_consumer/app/config.go)
-- [examples/only_consumer/app/handler.go](examples/only_consumer/app/handler.go)
-- [examples/only_consumer/app/consumer.go](examples/only_consumer/app/consumer.go)
-
-Executar:
-
-```bash
+```sh
 go run ./examples/only_consumer
 ```
 
-Instruções: [examples/only_consumer/README.md](examples/only_consumer/README.md)
+Em outro terminal, rode o [publicador](examples/only_publisher/README.md):
+
+```sh
+go run ./examples/only_publisher
+```
+
+O publicador deve imprimir o ID do job; o consumidor deve registrar a mensagem recebida. Encerre o consumidor com Ctrl+C. Os dois exemplos precisam usar o mesmo banco, prefixo e fila.
+
+## Configuração
+
+| Variável | Uso |
+| --- | --- |
+| `REDIS_ADDR` | Endereço completo, no formato `host:porta`. Tem precedência sobre `REDIS_HOST` e `REDIS_PORT`. |
+| `REDIS_HOST`, `REDIS_PORT` | Alternativa a `REDIS_ADDR`. Sem porta explícita, usa 6379 ou 6380 com TLS. |
+| `REDIS_SSL` | Use `1`, `true` ou `yes` para habilitar TLS. |
+| `REDIS_PASSWORD` | Senha do Redis, quando necessária. Não coloque valores reais no repositório. |
+| `REDIS_DB` | Índice lógico do Redis. O padrão é 0. |
+| `BULLMQ_KEY_PREFIX` | Prefixo das chaves. O padrão da biblioteca é `bull`; a demo usa `demo`. |
+| `BULLMQ_QUEUE_NAME` | Nome da fila lido pelos exemplos. |
+| `BULLMQ_RETRY_LIMIT`, `BULLMQ_DEAD_LETTER_QUEUE` | Opções lidas pelo exemplo de consumidor. Em aplicações próprias, passe `ConsumerOptions`. |
+
+Em produção, forneça a configuração por variáveis de ambiente. No código da branch principal, `LoadConfigFromEnv(".env")` ignora um arquivo ausente, mas retorna erro se o arquivo existir e for inválido.
+
+## API e limites
+
+- `New(config)` cria um publicador e um consumidor.
+- `Publisher.Publish(ctx, queueName, jobName, payload)` recebe JSON válido e devolve um ID.
+- `Consumer.Consume(ctx, queueName, handler, options)` mantém o processamento até o cancelamento do contexto ou a ocorrência de um erro. O handler retorna `nil` em caso de sucesso.
+- `Consumer.ConsumeSandboxed(...)` executa o handler em um processo separado. Veja [sandbox](sandbox/README.md) para o protocolo.
+
+A implementação usa seu próprio fluxo de estados e manipula chaves diretamente no Redis. **Não é um substituto compatível por padrão com os workers oficiais de Bull ou BullMQ.** Não aponte o exemplo para uma fila em uso: algumas operações normalizam os tipos de chaves existentes. Valide interoperabilidade em uma instância isolada antes de compartilhar filas com outras bibliotecas. Não há garantia de entrega exatamente uma vez.
+
+O código público fica no pacote raiz. A camada de Redis está em [redis/](redis/), os estados em [state/](state/) e a execução isolada em [sandbox/](sandbox/).
+
+## Verificações e manutenção
+
+```sh
+go test -mod=readonly ./...
+go vet -mod=readonly ./...
+```
+
+Na revisão de 09/12/2026, os comandos acima passaram com Go 1.24.1. Não havia arquivos de teste automatizado; isso confirma a compilação e a análise estática, não o comportamento contra uma instância Redis real. Para alterações e releases, veja [CHANGELOG.md](CHANGELOG.md) e [RELEASING.md](RELEASING.md).
+
+Este repositório não tem um arquivo de licença. Não presuma permissão de redistribuição.

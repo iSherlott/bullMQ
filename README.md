@@ -12,6 +12,8 @@ Criado no GitHub em **26/02/2026**. Versão de referência: **v0.2.0**, de **27/
 
 ## Instalar em outro módulo Go
 
+Use as instruções abaixo somente após obter a autorização descrita em [Permissão de uso](#permissão-de-uso).
+
 ```sh
 go get github.com/iSherlott/bullMQ@v0.2.0
 ```
@@ -80,4 +82,8 @@ go vet -mod=readonly ./...
 
 Na revisão de 09/12/2026, os comandos acima passaram com Go 1.24.1. Não havia arquivos de teste automatizado; isso confirma a compilação e a análise estática, não o comportamento contra uma instância Redis real. Para alterações e releases, veja [CHANGELOG.md](CHANGELOG.md) e [RELEASING.md](RELEASING.md).
 
-Este repositório não tem um arquivo de licença. Não presuma permissão de redistribuição.
+## Permissão de uso
+
+A publicação deste código não concede uma licença aberta. O uso, a modificação e a redistribuição do código de autoria do mantenedor exigem autorização prévia, expressa e por e-mail de [iSherlott](https://github.com/iSherlott). A autorização vale apenas para a finalidade e nas condições que o mantenedor confirmar por escrito, incluindo eventuais restrições.
+
+Solicite autorização pelo canal de contato indicado pelo mantenedor. Componentes de terceiros continuam sujeitos às respectivas licenças.
